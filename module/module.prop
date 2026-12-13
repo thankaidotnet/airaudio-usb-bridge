@@ -1,0 +1,6 @@
+id=airaudio_usb_bridge
+name=AirAudio USB bridge
+version=v@VERSION@
+versionCode=@VERSION_CODE@
+author=AirAudio USB bridge
+description=Makes this phone a USB speaker for a console or computer and hands the sound to AirAudio. Status page: http://127.0.0.1:47000/

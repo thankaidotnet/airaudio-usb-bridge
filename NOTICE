@@ -1,0 +1,11 @@
+Required Notice: Copyright (c) 2026 The AirAudio USB bridge authors
+
+This software is licensed under the PolyForm Noncommercial License 1.0.0,
+in the file LICENSE: free for noncommercial use only. Any commercial use
+needs prior written permission from the authors.
+
+The kernel module in the kmod/ folder is not covered by that license. It is
+derived from the Linux kernel and is licensed under the GNU General Public
+License, version 2, in the file kmod/COPYING.
+
+Use of this project is also subject to DISCLAIMER.md.

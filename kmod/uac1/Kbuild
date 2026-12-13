@@ -1,0 +1,2 @@
+obj-m := usb_f_uac1.o
+usb_f_uac1-y := f_uac1.o
