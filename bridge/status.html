@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>USB bridge</title>
+<style>
+:root{--bg:#f5f5f2;--card:#fff;--text:#1c1c1a;--muted:#686862;--line:#e0e0da;--ok:#1d7f46;--warn:#a85800;--off:#a0a099}
+@media (prefers-color-scheme:dark){:root{--bg:#131312;--card:#1d1d1b;--text:#ededea;--muted:#a4a49d;--line:#34342f;--ok:#4cc47f;--warn:#f0a24a;--off:#6c6c66}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:34rem;margin:0 auto;padding:16px}
+h1{font-size:1.25rem;margin:8px 0 16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:0 16px;margin-bottom:16px}
+.row,li{display:flex;gap:12px;align-items:flex-start;padding:12px 0;border-bottom:1px solid var(--line)}
+.row:last-child,li:last-child{border-bottom:0}
+.dot{width:12px;height:12px;margin-top:6px;border-radius:50%;background:var(--off);flex:none}
+.ok{background:var(--ok)}.warn{background:var(--warn)}
+.grow{flex:1;min-width:0}
+.meter{display:grid;grid-template-columns:auto 1fr;gap:4px 8px;align-items:center;margin-top:6px;font-size:.8rem;color:var(--muted)}
+.bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--ok)}
+ul{margin:0;padding:0;list-style:none}
+dl{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;margin:0;font-size:.8rem}
+dt{color:var(--muted)}dd{margin:0;overflow-wrap:anywhere}
+.connect{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+.btn{font:inherit;font-size:.9rem;padding:8px 14px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--text);text-decoration:none;cursor:pointer}
+.btn.main{background:var(--ok);border-color:var(--ok);color:var(--bg)}
+code{flex-basis:100%;font-size:.8rem;color:var(--muted);overflow-wrap:anywhere;user-select:all;-webkit-user-select:all}
+.hint{flex-basis:100%}
+h2{font-size:1rem;margin:12px 0 4px}
+fieldset{border:0;margin:0 0 8px;padding:0}
+legend{font-size:.9rem;color:var(--muted);padding:0;margin:8px 0 4px}
+label{display:flex;gap:10px;align-items:flex-start;padding:6px 0}
+label input{margin-top:4px}
+small{display:block;color:var(--muted);font-size:.8rem}
+.note{font-size:.85rem;color:var(--muted);margin:8px 0}
+.actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:4px 0 14px}
+textarea{width:100%;min-height:12rem;font:.75rem/1.3 ui-monospace,monospace;background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:8px}
+</style>
+</head>
+<body>
+<main>
+<h1>AirAudio USB bridge</h1>
+<div class="card">
+<div class="row"><span class="dot" id="usb-dot"></span><div class="grow" id="usb">Loading…</div></div>
+<div class="row"><span class="dot" id="sound-dot"></span><div class="grow"><div id="sound"></div>
+<div class="meter" id="meter" hidden><span>L</span><div class="bar"><i id="left"></i></div><span>R</span><div class="bar"><i id="right"></i></div></div></div></div>
+<div class="row"><span class="dot" id="reader-dot"></span><div class="grow"><div id="reader"></div>
+<div class="connect" id="connect" hidden><a class="btn main" id="open" href="pcmhttps://connect?v=1&amp;scheme=http&amp;port=47000">Open in AirAudio</a><a class="btn" id="open48" href="pcmhttps://connect?v=1&amp;scheme=http&amp;port=47000&amp;rate=48000">Open in AirAudio at 48 kHz</a><button class="btn" id="copy" type="button">Copy address</button><code id="address">http://127.0.0.1:47000/v1/pcm?rate=44100</code>
+<small class="hint">At 48 kHz the bridge's sound reaches AirAudio unchanged, and the app converts it for the speakers. Needs AirAudio 3.2 or newer. With AirAudio 3.1 use the first button.</small></div></div></div>
+<div class="row" id="monitor-row" hidden><span class="dot" id="monitor-dot"></span><div class="grow" id="monitor"></div></div>
+</div>
+<div class="card" id="notes" hidden><ul id="list"></ul></div>
+<div class="card" id="settings" hidden>
+<h2>Settings</h2>
+<fieldset id="gadget"><legend>What the phone is on the USB cable</legend></fieldset>
+<fieldset id="adb"><legend>adb, the developer connection, on the cable</legend></fieldset>
+<p class="note">Applying restarts the bridge. AirAudio's stream stops: start it again in AirAudio once the bridge is back.</p>
+<div class="actions"><button class="btn main" id="apply" type="button" disabled>Apply</button><span class="note" id="apply-state"></span></div>
+<fieldset id="monitor-set"><legend>Play on this phone</legend></fieldset>
+<p class="note">Plays the USB sound on this phone's speaker or headphones too, for checks and experiments. Its delay is not matched to AirAudio's speakers. It switches at once, without a restart.</p>
+<p class="note" id="monitor-state"></p>
+</div>
+<div class="actions"><button class="btn" id="report" type="button">Copy report</button><span class="note" id="report-state">For help: copy it and paste it into a message.</span></div>
+<textarea id="report-text" hidden readonly></textarea>
+<dl id="details"></dl>
+</main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const modes = {uac1spk: "Console speaker (USB Audio Class 1)", uac2: "Computer speaker (USB Audio Class 2)", none: "Speaker off"};
+function line(id, text, state) {
+  $(id).textContent = text;
+  $(id + "-dot").className = "dot " + (state || "");
+}
+function width(db) { return db == null ? "0" : Math.max(0, Math.min(100, (db + 60) / 0.6)) + "%"; }
+function show(s) {
+  const g = s.gadget, src = s.source, usb = g.active === "uac1spk" || g.active === "uac2";
+  if (src.kind === "adapter") line("usb", "USB audio input in use: " + src.card, "ok");
+  else if (usb) line("usb", g.host_connected ? "Console or computer connected" : "No console or computer connected", g.host_connected ? "ok" : "warn");
+  else if (g.requested === "off") line("usb", g.host_connected ? "Something is connected to the USB port" : "Nothing is connected to the USB port", "");
+  else line("usb", "The USB speaker is off", "warn");
+  line("sound", s.audio.present ? "Sound is arriving" : "No sound is arriving", s.audio.present ? "ok" : "");
+  const peaks = s.audio.peak_dbfs;
+  $("meter").hidden = !peaks;
+  if (peaks) { $("left").style.width = width(peaks[0]); $("right").style.width = width(peaks[1]); }
+  line("reader", s.client.attached ? "AirAudio is reading" : "AirAudio is not reading", s.client.attached ? "ok" : "");
+  const m = s.monitor;
+  $("monitor-row").hidden = !m.wanted;
+  if (m.state === "playing") line("monitor", "Also playing on this phone" + (m.path ? " (" + (m.path === "fast" ? "fast path" : "ordinary path") +
+    (m.delay_ms === null ? "" : ", heard after " + m.delay_ms + " ms") + ")" : ""), "ok");
+  else if (m.state === "unavailable") line("monitor", "Play on this phone is not available on this phone: " + m.last_error, "warn");
+  else if (m.state === "restarting") line("monitor", "Play on this phone stopped and starts again: " + m.last_error, "warn");
+  else line("monitor", "Starting to play on this phone…", "");
+  $("connect").hidden = s.client.attached;
+  $("notes").hidden = s.messages.length === 0;
+  $("list").replaceChildren(...s.messages.map(m => {
+    const li = document.createElement("li"), dot = document.createElement("span"), text = document.createElement("div");
+    dot.className = "dot warn"; text.className = "grow"; text.textContent = m.text;
+    li.append(dot, text);
+    return li;
+  }));
+  const up = s.uptime_s, details = [
+    ["USB mode", g.requested === "off" && !usb ? "Left to the phone" : modes[g.active] || g.active],
+    ["Sound card", src.card ? src.card + " (" + src.kind + ")" : src.kind || "none"],
+    ["Rate", src.rate ? src.rate + " Hz" : "–"],
+    ["Running for", Math.floor(up / 3600) + " h " + Math.floor(up % 3600 / 60) + " min"],
+    ["Overruns", String(s.counters.overruns)],
+    ["Gaps in the sound", s.input.gaps + (s.input.gaps ? " (" + s.input.lost_ms + " ms; last minute: " + s.input.gaps_last_minute + ")" : "")],
+    ["Sound late by, last minute", s.input.max_late_ms_last_minute + " ms"],
+    ["Stream against real time", s.stream.offset_ms === null ? "–" : s.stream.offset_ms + " ms"],
+    ["Host clock against the phone's", s.stream.drift_ms === null ? "–" : s.stream.drift_ms + " ms"],
+    ["Silence put in", s.stream.padded_ms + " ms in " + s.stream.padded_stalls + " stalls (waits " + s.stream.wait_ms + " ms)"],
+    ["Late sound dropped", s.stream.late_dropped_ms + " ms in " + s.stream.late_drops + " stalls"],
+    ["Sound buffer", src.periods ? src.buffer_ms + " ms in " + src.periods + " periods" + (src.queue_ms ? ", USB queue " + src.queue_ms + " ms" : "") : "–"],
+    ["Skipped after long hold-ups", s.stream.skipped_ms + " ms"],
+    ["Play on this phone", !m.wanted ? "off" : m.state + (m.path ? ", " + m.path + " path, low point " + (m.low_point_ms === null ? "–" : m.low_point_ms) +
+      " ms for a cushion of " + m.target_ms + " ms (raised " + m.cushion_raises + " times), steps of " + (m.step_ms === null ? "–" : m.step_ms) + " ms" +
+      (m.delay_ms === null ? "" : ", heard after " + m.delay_ms + " ms") + ", " + m.underruns + " underruns, " + m.fine_corrections + " fine and " +
+      m.coarse_corrections + " coarse corrections" : "") + ", " + m.dropped_ms + " ms not taken in time, " + m.restarts + " restarts"],
+    ["Version", s.version],
+  ];
+  $("details").replaceChildren(...details.flatMap(([k, v]) => {
+    const dt = document.createElement("dt"), dd = document.createElement("dd");
+    dt.textContent = k; dd.textContent = v;
+    return [dt, dd];
+  }));
+}
+// AirAudio opens from a real link with its own scheme; an address typed into
+// the browser does not open it. The link names this server's port only: the
+// app then uses 127.0.0.1 and /v1/pcm and adds the rate itself.
+const port = location.port || "80", address = "http://127.0.0.1:" + port + "/v1/pcm?rate=44100";
+// The first link stays exactly as AirAudio 3.1 takes it: it refuses a link
+// with any other key. Newer versions also take rate=48000.
+const link = "pcmhttps://connect?v=1&scheme=http&port=" + port;
+$("open").href = link;
+$("open48").href = link + "&rate=48000";
+$("address").textContent = address;
+$("copy").onclick = async () => {
+  let done = "Copied";
+  try {
+    await navigator.clipboard.writeText(address);
+  } catch (e) {
+    getSelection().selectAllChildren($("address"));
+    done = "Selected below: copy it";
+  }
+  $("copy").textContent = done;
+  setTimeout(() => { $("copy").textContent = "Copy address"; }, 2500);
+};
+// The settings. The bridge offers only what this phone can do; a change of
+// the first two is saved in the module's config file and the bridge
+// restarts. Play on this phone is saved there too and switches at once.
+const texts = {
+  gadget: {auto: ["Automatic", "A console speaker if this phone can be one, otherwise a computer speaker."],
+    uac1spk: ["Console speaker", "For a game console. Needs the console part made for this phone's kernel."],
+    uac2: ["Computer speaker", "For a Mac, a PC or an iPad."],
+    off: ["Off", "Leave USB alone. For a USB audio input plugged into the phone, such as an optical adapter."]},
+  adb: {auto: ["Automatic", "Only while USB debugging is on in Developer options."],
+    keep: ["Always", "Also when USB debugging is off."],
+    off: ["Never", "A console is most likely to accept the speaker alone."]},
+  monitor: {off: ["Off", ""], on: ["On", ""]},
+};
+let settings = null, restarting = 0, lastUptime = 0;
+function choices(name, saved) {
+  const set = $(name), offer = settings.offer[name];
+  // A saved choice this phone cannot do is not offered: start from the first.
+  const current = offer.includes(saved) ? saved : offer[0];
+  const note = document.createElement("small");
+  note.textContent = saved === current ? "" : "Saved: " + texts[name][saved][0] + ", which this phone cannot do. " + texts[name][current][0] + " is selected.";
+  set.replaceChildren(set.querySelector("legend"), note, ...offer.map(v => {
+    const label = document.createElement("label"), input = document.createElement("input"), text = document.createElement("span"), more = document.createElement("small");
+    input.type = "radio"; input.name = name; input.value = v; input.checked = v === current;
+    input.onchange = () => { $("apply").disabled = false; };
+    text.textContent = texts[name][v][0];
+    more.textContent = texts[name][v][1] + (settings.unchecked.includes(v) ? " Not checked on this phone yet." : "");
+    text.append(more); label.append(input, text);
+    return label;
+  }));
+}
+async function loadSettings() {
+  try {
+    const r = await fetch("/v1/settings", {cache: "no-store"});
+    if (r.status === 404) return;
+    if (!r.ok) { setTimeout(loadSettings, 1000); return; }
+    settings = await r.json();
+  } catch (e) { return; }
+  choices("gadget", settings.gadget);
+  choices("adb", settings.adb);
+  monitorChoices();
+  $("apply").disabled = true;
+  $("settings").hidden = false;
+}
+// Play on this phone applies as soon as it is picked.
+function monitorChoices() {
+  const set = $("monitor-set"), now = settings.running.monitor;
+  set.replaceChildren(set.querySelector("legend"), ...settings.offer.monitor.map(v => {
+    const label = document.createElement("label"), input = document.createElement("input"), text = document.createElement("span");
+    input.type = "radio"; input.name = "monitor"; input.value = v; input.checked = v === now;
+    input.onchange = () => switchMonitor(v);
+    text.textContent = texts.monitor[v][0];
+    label.append(input, text);
+    return label;
+  }));
+  $("monitor-state").textContent = settings.monitor_available ? "" : "Not available on this phone: " + settings.monitor_reason + (now === "on" ? "" : " Switching it on tries again.");
+}
+async function switchMonitor(v) {
+  $("monitor-state").textContent = "Switching…";
+  try {
+    const r = await fetch("/v1/settings", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({monitor: v, token: settings.token})});
+    if (r.status !== 200) { $("monitor-state").textContent = "Not switched: " + (await r.text()).trim(); loadSettings(); return; }
+    settings.running.monitor = v;
+    $("monitor-state").textContent = v === "on" ? "On. The line at the top shows how it plays." : "Off.";
+  } catch (e) { $("monitor-state").textContent = "Not switched: the bridge did not answer."; loadSettings(); }
+}
+const picked = name => (document.querySelector("input[name=" + name + "]:checked") || {}).value;
+$("apply").onclick = async () => {
+  if (!confirm("Apply the settings? The bridge restarts, and AirAudio's stream stops until you start it again in AirAudio.")) return;
+  $("apply").disabled = true;
+  try {
+    const r = await fetch("/v1/settings", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({gadget: picked("gadget"), adb: picked("adb"), token: settings.token})});
+    if (r.status !== 202) { $("apply-state").textContent = "Not applied: " + (await r.text()).trim(); $("apply").disabled = false; return; }
+  } catch (e) { $("apply-state").textContent = "Not applied: the bridge did not answer."; $("apply").disabled = false; return; }
+  restarting = lastUptime + 1;
+  $("apply-state").textContent = "The bridge is restarting…";
+};
+$("report").onclick = async () => {
+  let text;
+  try {
+    const r = await fetch("/v1/report", {cache: "no-store"});
+    if (!r.ok) throw new Error(r.status);
+    text = await r.text();
+  } catch (e) { $("report-state").textContent = "The report could not be made. Try again in a moment."; return; }
+  try {
+    await navigator.clipboard.writeText(text);
+    $("report-state").textContent = "Copied. Paste it into your message.";
+  } catch (e) {
+    $("report-text").value = text; $("report-text").hidden = false; $("report-text").select();
+    $("report-state").textContent = "Selected below: copy it and paste it into your message.";
+  }
+};
+async function tick() {
+  try {
+    const r = await fetch("/v1/status", {cache: "no-store"});
+    // 429: another reader used up the status requests of this second. The
+    // bridge is fine; keep what is shown and ask again.
+    if (r.status !== 429) {
+      const s = await r.json();
+      if (restarting && s.uptime_s < restarting) {
+        restarting = 0;
+        $("apply-state").textContent = "Restarted with the new settings. Start the stream again in AirAudio.";
+        loadSettings();
+      }
+      lastUptime = s.uptime_s;
+      show(s);
+    }
+  } catch (e) {
+    line("usb", restarting ? "The bridge is restarting…" : "The bridge is not answering.", "warn");
+  }
+  setTimeout(tick, 1000);
+}
+tick();
+loadSettings();
+</script>
+</body>
+</html>
